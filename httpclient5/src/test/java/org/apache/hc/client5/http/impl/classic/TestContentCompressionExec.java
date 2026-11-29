@@ -184,10 +184,10 @@ public class TestContentCompressionExec {
         Assert.assertTrue(entity instanceof StringEntity);
     }
 
-    @Test(expected=HttpException.class)
+    @Test
     public void testUnknownContentEncoding() throws Exception {
         final ClassicHttpRequest request = new BasicClassicHttpRequest(Method.GET, host, "/");
-        final ClassicHttpResponse response = new BasicClassicHttpResponse(200, "OK");
+        final ClassicHttpResponse response = Mockito.spy(new BasicClassicHttpResponse(200, "OK"));
         final HttpEntity original = EntityBuilder.create().setText("encoded stuff").setContentEncoding("whatever").build();
         response.setEntity(original);
 
@@ -195,7 +195,12 @@ public class TestContentCompressionExec {
 
         Mockito.when(execChain.proceed(request, scope)).thenReturn(response);
 
-        impl.execute(request, scope, execChain);
+        try {
+            impl.execute(request, scope, execChain);
+            Assert.fail("HttpException expected");
+        } catch (final HttpException expected) {
+        }
+        Mockito.verify(response).close();
     }
 
     @Test

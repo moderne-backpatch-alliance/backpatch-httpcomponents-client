@@ -40,7 +40,9 @@ import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.cookie.CookieSpecFactory;
 import org.apache.hc.client5.http.cookie.CookieStore;
+import org.apache.hc.client5.http.io.ConnectionEndpoint;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
+import org.apache.hc.client5.http.io.LeaseRequest;
 import org.apache.hc.client5.http.protocol.HttpClientContext;
 import org.apache.hc.client5.http.routing.HttpRoutePlanner;
 import org.apache.hc.core5.http.ClassicHttpRequest;
@@ -48,12 +50,17 @@ import org.apache.hc.core5.http.HttpException;
 import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.http.config.Lookup;
 import org.apache.hc.core5.http.impl.io.HttpRequestExecutor;
+import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.util.TimeValue;
+import org.apache.hc.core5.util.Timeout;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
 
 /**
  *  Simple tests for {@link InternalHttpClient}.
@@ -126,6 +133,57 @@ public class TestInternalHttpClient {
                 Mockito.<ExecChain>any())).thenThrow(new HttpException());
 
         client.execute(httpget);
+    }
+
+    private void assertEndpointDiscardedOnFailure(final Exception failure, final Class<? extends Exception> expected) throws Exception {
+        final HttpGet httpget = new HttpGet("http://somehost/stuff");
+        final HttpRoute route = new HttpRoute(new HttpHost("somehost", 80));
+        final LeaseRequest leaseRequest = Mockito.mock(LeaseRequest.class);
+        final ConnectionEndpoint endpoint = Mockito.mock(ConnectionEndpoint.class);
+
+        Mockito.when(routePlanner.determineRoute(
+                Mockito.eq(new HttpHost("somehost")),
+                Mockito.<HttpClientContext>any())).thenReturn(route);
+        Mockito.when(connManager.lease(Mockito.<String>any(), Mockito.eq(route), Mockito.<Timeout>any(), Mockito.any())).thenReturn(leaseRequest);
+        Mockito.when(leaseRequest.get(Mockito.<Timeout>any())).thenReturn(endpoint);
+        Mockito.when(execChain.execute(
+                Mockito.<ClassicHttpRequest>any(),
+                Mockito.<ExecChain.Scope>any(),
+                Mockito.<ExecChain>any())).thenAnswer(new Answer<Object>() {
+
+            @Override
+            public Object answer(final InvocationOnMock invocation) throws Throwable {
+                final ExecChain.Scope scope = invocation.getArgument(1);
+                scope.execRuntime.acquireEndpoint(scope.exchangeId, scope.route, null, scope.clientContext);
+                throw failure;
+            }
+
+        });
+
+        try {
+            client.execute(httpget);
+            Assert.fail(expected.getName() + " expected");
+        } catch (final Exception ex) {
+            Assert.assertTrue(ex.toString(), expected.isInstance(ex));
+        }
+
+        Mockito.verify(endpoint).close(CloseMode.IMMEDIATE);
+        Mockito.verify(connManager).release(endpoint, null, TimeValue.ZERO_MILLISECONDS);
+    }
+
+    @Test
+    public void testEndpointDiscardedOnHttpException() throws Exception {
+        assertEndpointDiscardedOnFailure(new HttpException("failed"), ClientProtocolException.class);
+    }
+
+    @Test
+    public void testEndpointDiscardedOnIOException() throws Exception {
+        assertEndpointDiscardedOnFailure(new IOException("failed"), IOException.class);
+    }
+
+    @Test
+    public void testEndpointDiscardedOnRuntimeException() throws Exception {
+        assertEndpointDiscardedOnFailure(new IllegalStateException("failed"), IllegalStateException.class);
     }
 
     @Test
