@@ -1,0 +1,21 @@
+schema: osera-patch-evidence/0.1.0
+producer: moderne
+release: 5.3.1.1-backpatch-00001
+baseline: v5.3.1+backpatch.baseline
+fixes:
+  - cve: CVE-2026-64607
+    upstream_fix_url: https://github.com/apache/httpcomponents-client/commit/55733f4121f7ba26ddf04fe12739d9c15962cb94
+    advisory_url: https://nvd.nist.gov/vuln/detail/CVE-2026-64607
+    patch_commit_url: https://github.com/moderne-backpatch-alliance/backpatch-httpcomponents-client/commit/a34a59a
+    basis: adapted
+    artifacts:
+      - org.apache.httpcomponents.client5:httpclient5
+    note: New in this release; ported onto 5.3.1; fixed at 5.3.1.1-backpatch-00001 (backpatch-httpcomponents-client@a34a59a).
+tests:
+  commit: a34a59a21ca78e157d5885ab2bc9705dc5453cff
+  command: "mvn -B -T1 -Dmaven.ext.class.path=<alliance>/ecosystem/maven/build/libs/backpatch-maven-extension.jar -Dbackpatch.version=5.3.1.1-backpatch-00001 -Dbackpatch.repository.url=file://<deploy dir> -Dbackpatch.publish.artifacts=org.apache.httpcomponents.client5:httpclient5 -Dbackpatch.publish.exclude=<the other three members> -Dmaven.test.failure.ignore=true -Drat.skip=true -Ddownload.plugin.skip=true process-resources source:jar-no-fork deploy, after a clean and after putting mozilla/public-suffix-list.txt of Central's 5.3.1 jar into httpclient5/target/classes"
+  runtime: openjdk version 1.8.0_382 (Zulu), Apache Maven 3.9.16
+  report: httpclient5-5.3.1.1-backpatch-00001-tests.zip
+  report_sha256: 46356da6e400d3f69fd43df04938dadcc26dc3c9840fd175da35610dda74b4b9
+  result: pass
+  note: "1969 tests of all four modules at the patch commit, 2 skipped by the suite, 0 failed, 0 errors. Must-fail control: with the two production files restored to the baseline, mvn -pl httpclient5 -am -Dtest=TestContentCompressionExec,TestInternalHttpClient test fails 4 of 20 (TestContentCompressionExec#testUnknownContentEncoding, TestInternalHttpClient#testEndpointDiscardedOnHttpException, #testEndpointDiscardedOnIOException and #testEndpointDiscardedOnRuntimeException); with the fix all 20 pass. Runtime: Central's 5.3.1 jar names Build-Jdk-Spec 1.8, and on Zulu 8 all 501 classes of a baseline build equal Central's; at the patch commit only ContentCompressionExec and InternalHttpClient differ. Baseline suite: 1966 tests, 2 skipped, no failure in the first complete run; in the second TestRedirects#testMaxRedirectCheck failed once on a dropped local connection and it passes in both runs of the patch commit. The upstream build downloads the current public suffix list; the jar keeps the one of 5.3.1, so only the fix changes. The licence header check is skipped because the build tool rewrites the poms. Left out of the release: httpclient5-parent's site.xml, a descriptor of the upstream website."
